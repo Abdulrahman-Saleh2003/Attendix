@@ -80,9 +80,10 @@ class StorageService {
         }
       }
 
-      // التحقق من انتهاء صلاحية التوكن المحفوظ
-      if (_cachedAccessToken != null && JwtDecoder.isExpired(_cachedAccessToken!)) {
-        // التوكن منتهي الصلاحية، نقوم بمسح الجلسة لحماية الحساب وتوجيهه للوغ إن
+      // التحقق من انتهاء صلاحية الجلسة بالكامل (توكن الوصول وتوكن التجديد معاً)
+      if (_cachedAccessToken != null &&
+          JwtDecoder.isExpired(_cachedAccessToken!) &&
+          isRefreshTokenExpired) {
         await clearAuth();
       }
     } catch (_) {
@@ -488,6 +489,30 @@ class StorageService {
       aOptions: _getAndroidOptions(),
       iOptions: _getIOSOptions(),
     );
+
+    // مسح الكاش المرتبط بالمستخدم السابق لمنع تداخل البيانات عند تبديل الحسابات
+    const userScopedKeys = [
+      _keyCachedDashboardStats,
+      _keyCachedEmployees,
+      _keyCachedAttendanceRecords,
+      _keyCachedJoinRequests,
+      _keyCachedDevices,
+      _keyCachedSuperAdmins,
+      _keyCachedPendingAdmins,
+      _keyCachedAuditLogs,
+      _keyCachedEmployeeRequests,
+      _keyCachedAttendanceHistory,
+      _keyCachedWorksite,
+      _keyCachedShift,
+      'worksite_name',
+      'worksite_lat',
+      'worksite_lng',
+      'worksite_radius',
+      'worksite_address',
+    ];
+    for (final k in userScopedKeys) {
+      await _prefs.remove(k);
+    }
   }
 
   Future<void> clearAll() async {

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:intl/intl.dart';
+import '../../controllers/admin/admin_provider.dart';
 import '../../controllers/attendance/attendance_provider.dart';
 import '../../controllers/auth/auth_provider.dart';
 import '../../core/constants/app_colors.dart';
@@ -42,10 +43,14 @@ class _PunchAttendanceScreenState extends ConsumerState<PunchAttendanceScreen> {
     super.initState();
     _updateClock();
     _clockTimer = Timer.periodic(const Duration(seconds: 1), (_) => _updateClock());
-    Future.microtask(() {
+    Future.microtask(() async {
       _loadWorksiteSettings();
-      _fetchLiveLocation();
-      ref.read(attendanceProvider.notifier).syncOfflineRecords();
+      await ref.read(adminProvider.notifier).fetchWorksiteLocation();
+      if (mounted) _loadWorksiteSettings();
+      await _fetchLiveLocation();
+      if (mounted) {
+        ref.read(attendanceProvider.notifier).syncOfflineRecords();
+      }
     });
   }
 
@@ -350,7 +355,7 @@ class _PunchAttendanceScreenState extends ConsumerState<PunchAttendanceScreen> {
                                 ),
                                 context.gapH(4),
                                 Text(
-                                  'الرقم الوظيفي: ${user?.organizationCode ?? user?.email ?? ""}',
+                                  'الرقم الوظيفي: ${user?.employeeCode ?? user?.organizationCode ?? user?.email ?? ""}',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(fontSize: context.sp(11.5), color: AppColors.textMuted),

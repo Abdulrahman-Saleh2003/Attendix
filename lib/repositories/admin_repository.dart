@@ -18,6 +18,11 @@ abstract class AdminRepository {
     String? comment,
   });
   Future<List<UserModel>> getEmployees();
+  Future<String> updateEmployeeStatus({
+    required String employeeId,
+    required String accountStatus,
+    String? notes,
+  });
   Future<List<DeviceModel>> getDevices({String? status});
   Future<String> decideDevice({
     required String deviceId,
@@ -31,6 +36,7 @@ abstract class AdminRepository {
     required String action, // APPROVE or REJECT
     String? comment,
   });
+  Future<Map<String, dynamic>?> fetchWorksiteLocation();
   Future<bool> saveWorksiteLocation({
     required String name,
     required double lat,
@@ -132,6 +138,27 @@ class AdminRepositoryImpl implements AdminRepository {
       if (cached.isNotEmpty) {
         return cached.map((item) => UserModel.fromJson(item)).toList();
       }
+      throw ErrorHandler.handle(e);
+    }
+  }
+
+  @override
+  Future<String> updateEmployeeStatus({
+    required String employeeId,
+    required String accountStatus,
+    String? notes,
+  }) async {
+    try {
+      final response = await _api.patch(
+        ApiEndpoints.adminEmployeeStatus(employeeId),
+        data: {
+          'account_status': accountStatus,
+          'notes': ?notes,
+        },
+      );
+      final data = response.data as Map<String, dynamic>;
+      return data['detail']?.toString() ?? 'تم تحديث حالة الموظف بنجاح.';
+    } catch (e) {
       throw ErrorHandler.handle(e);
     }
   }
@@ -253,7 +280,42 @@ class AdminRepositoryImpl implements AdminRepository {
     }
   }
 
-  // ===================== حفظ موقع العمل على السيرفر =====================
+  // ===================== جلب وحفظ موقع العمل على السيرفر =====================
+
+  @override
+  Future<Map<String, dynamic>?> fetchWorksiteLocation() async {
+    try {
+      final response = await _api.get(ApiEndpoints.worksites);
+      final raw = response.data;
+      final list = (raw is Map && raw.containsKey('results') ? raw['results'] : raw) as List;
+      if (list.isNotEmpty) {
+        final site = Map<String, dynamic>.from(list.first as Map);
+        final name = site['name']?.toString() ?? 'المقر الرئيسي';
+        final lat = double.tryParse(site['latitude']?.toString() ?? '') ?? 24.7136;
+        final lng = double.tryParse(site['longitude']?.toString() ?? '') ?? 46.6753;
+        final radius = double.tryParse(site['radius_m']?.toString() ?? '') ?? 100.0;
+
+        await _storage.prefs.setString('worksite_name', name);
+        await _storage.prefs.setDouble('worksite_lat', lat);
+        await _storage.prefs.setDouble('worksite_lng', lng);
+        await _storage.prefs.setDouble('worksite_radius', radius);
+        if (site['address'] != null && site['address'].toString().isNotEmpty) {
+          await _storage.prefs.setString('worksite_address', site['address'].toString());
+        }
+        await _storage.saveCachedWorksite({
+          'id': site['id']?.toString(),
+          'name': name,
+          'latitude': lat,
+          'longitude': lng,
+          'radius': radius,
+        });
+        return site;
+      }
+      return null;
+    } catch (_) {
+      return _storage.getCachedWorksite();
+    }
+  }
 
   @override
   Future<bool> saveWorksiteLocation({
@@ -262,32 +324,44 @@ class AdminRepositoryImpl implements AdminRepository {
     required double lng,
     required double radius,
   }) async {
+    final formattedLat = double.parse(lat.toStringAsFixed(6));
+    final formattedLng = double.parse(lng.toStringAsFixed(6));
+    final radiusInt = radius.round().clamp(10, 50000);
+    final payload = {
+      'name': name,
+      'latitude': formattedLat,
+      'longitude': formattedLng,
+      'radius_m': radiusInt,
+      'is_active': true,
+    };
+
     try {
-      await _api.post(
-        ApiEndpoints.worksites,
-        data: {
-          'name': name,
-          'latitude': lat,
-          'longitude': lng,
-          'radius_meters': radius,
-        },
-      );
+      String? existingId;
+      try {
+        final listResp = await _api.get(ApiEndpoints.worksites);
+        final raw = listResp.data;
+        final list = (raw is Map && raw.containsKey('results') ? raw['results'] : raw) as List;
+        if (list.isNotEmpty) {
+          existingId = (list.first as Map)['id']?.toString();
+        }
+      } catch (_) {}
+
+      if (existingId != null && existingId.isNotEmpty) {
+        await _api.patch('${ApiEndpoints.worksites}$existingId/', data: payload);
+      } else {
+        await _api.post(ApiEndpoints.worksites, data: payload);
+      }
+
       await _storage.saveCachedWorksite({
+        'id': ?existingId,
         'name': name,
-        'latitude': lat,
-        'longitude': lng,
-        'radius': radius,
+        'latitude': formattedLat,
+        'longitude': formattedLng,
+        'radius': radiusInt.toDouble(),
       });
       return true;
     } catch (e) {
-      // حفظ الموقع محلياً لضمان عدم فقدانه
-      await _storage.saveCachedWorksite({
-        'name': name,
-        'latitude': lat,
-        'longitude': lng,
-        'radius': radius,
-      });
-      return false;
+      throw ErrorHandler.handle(e);
     }
   }
 

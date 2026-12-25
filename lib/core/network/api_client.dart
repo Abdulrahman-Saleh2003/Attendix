@@ -52,7 +52,7 @@ class ApiClient {
                 if (newAccess != null && newRefresh != null) {
                   await _storage.saveTokens(access: newAccess, refresh: newRefresh);
                   // إعادة إرسال الطلب الأصلي بالتوكن الجديد
-                  e.requestOptions.headers['Authorization'] = 'Bearer ';
+                  e.requestOptions.headers['Authorization'] = 'Bearer $newAccess';
                   final retryResponse = await dio.fetch(e.requestOptions);
                   return handler.resolve(retryResponse);
                 }

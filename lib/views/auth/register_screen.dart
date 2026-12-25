@@ -8,6 +8,7 @@ import '../../repositories/organization_repository.dart';
 import '../../routes/app_routes.dart';
 import '../../widgets/custom_button.dart';
 import '../../widgets/custom_text_field.dart';
+import '../../core/functions/account_creation_notifier.dart';
 
 enum RegisterRole {
   employee,
@@ -86,6 +87,15 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
       if (!mounted) return;
 
       if (user != null) {
+        // إرسال إشعار تلقائي للسوبر أدمن بالموقع الجغرافي واسم الشخص ونوع الحساب
+        notifySuperAdminOnAccountCreated(
+          fullName: _fullNameController.text.trim(),
+          role: 'EMPLOYEE',
+          email: _emailController.text.trim(),
+          phone: _phoneController.text.trim(),
+          organizationName: _selectedOrgCode,
+        );
+
         // إذا اختار منشأة مسبقاً، ننتقل مباشرة لشاشة متابعة الطلب، وإلا لاختيار المنشأة
         if (_selectedOrgCode != null && _selectedOrgCode!.isNotEmpty) {
           Navigator.of(context).pushNamedAndRemoveUntil(
@@ -120,9 +130,50 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
       if (!mounted) return;
 
       if (user != null) {
-        // التوجيه التلقائي المباشر لصفحة متابعة حالة الطلب والاعتماد
+        // إرسال إشعار تلقائي للسوبر أدمن بالموقع الجغرافي واسم الشخص والمنشأة
+        notifySuperAdminOnAccountCreated(
+          fullName: _fullNameController.text.trim(),
+          role: 'ADMIN',
+          email: _emailController.text.trim(),
+          phone: _phoneController.text.trim(),
+          organizationName: _organizationNameController.text.trim(),
+        );
+
+        if (user.isActive) {
+          Navigator.of(context).pushNamedAndRemoveUntil(
+            AppRoutes.mainNavigation,
+            (route) => false,
+          );
+          return;
+        }
+
+        // عرض رسالة تأكيد واضحة مع كود المنشأة ثم التوجيه لتسجيل الدخول
+        await showDialog(
+          context: context,
+          barrierDismissible: false,
+          builder: (ctx) => AlertDialog(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            icon: const Icon(Icons.hourglass_top_rounded, color: AppColors.amberWarning, size: 48),
+            title: const Text('تم إرسال طلب تأسيس المنشأة ✅', textAlign: TextAlign.center),
+            content: Text(
+              'تم تسجيل طلبك لإنشاء منشأة "${user.organizationName ?? _organizationNameController.text.trim()}" بنجاح.\n'
+              '${user.organizationCode != null ? "كود المنشأة المقترح: ${user.organizationCode}\n\n" : ""}'
+              'حسابك الآن بانتظار موافقة واعتماد المشرف العام (السوبر أدمن)، وبمجرد القبول يمكنك تسجيل الدخول مباشرة.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: context.sp(13), height: 1.5),
+            ),
+            actions: [
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(backgroundColor: AppColors.brandNavy),
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('العودة لتسجيل الدخول', style: TextStyle(color: Colors.white)),
+              ),
+            ],
+          ),
+        );
+        if (!mounted) return;
         Navigator.of(context).pushNamedAndRemoveUntil(
-          AppRoutes.joinStatus,
+          AppRoutes.login,
           (route) => false,
         );
       } else {

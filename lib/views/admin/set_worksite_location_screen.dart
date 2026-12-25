@@ -32,6 +32,10 @@ class _SetWorksiteLocationScreenState extends ConsumerState<SetWorksiteLocationS
   void initState() {
     super.initState();
     _loadSavedLocation();
+    Future.microtask(() async {
+      await ref.read(adminProvider.notifier).fetchWorksiteLocation();
+      if (mounted) _loadSavedLocation();
+    });
   }
 
   void _loadSavedLocation() {
@@ -154,16 +158,27 @@ class _SetWorksiteLocationScreenState extends ConsumerState<SetWorksiteLocationS
     }
 
     // مزامنة مع السيرفر
-    try {
-      await ref.read(adminProvider.notifier).saveWorksiteLocation(
-            name: _nameController.text.trim(),
-            lat: lat,
-            lng: lng,
-            radius: _radiusInMeters,
-          );
-    } catch (_) {}
+    final synced = await ref.read(adminProvider.notifier).saveWorksiteLocation(
+          name: _nameController.text.trim(),
+          lat: lat,
+          lng: lng,
+          radius: _radiusInMeters,
+        );
 
     if (!mounted) return;
+
+    if (!synced) {
+      final adminState = ref.read(adminProvider);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(adminState.errorMessage ?? 'تم الحفظ محلياً، لكن تعذر تحديث الموقع على السيرفر.'),
+          backgroundColor: AppColors.amberWarning,
+          behavior: SnackBarBehavior.floating,
+          duration: const Duration(seconds: 4),
+        ),
+      );
+      return;
+    }
 
     setState(() => _isSaved = true);
 

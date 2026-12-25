@@ -113,7 +113,7 @@ class AuthRepositoryImpl implements AuthRepository {
     String? phone,
   }) async {
     try {
-      await _api.post(
+      final response = await _api.post(
         ApiEndpoints.registerAdmin,
         data: {
           'email': email.trim().toLowerCase(),
@@ -127,8 +127,14 @@ class AuthRepositoryImpl implements AuthRepository {
         },
       );
 
-      // تسجيل الدخول التلقائي لجلب التوكن وتفعيل الحساب
-      return await login(email: email, password: password);
+      final data = response.data as Map<String, dynamic>;
+      final createdUser = UserModel.fromJson(data);
+
+      // إذا تمت الموافقة الفورية (نادر)، نسجل الدخول؛ أما إذا كان PENDING فلا نصدر توكن حتى يوافق السوبر أدمن
+      if (createdUser.isActive) {
+        return await login(email: email, password: password);
+      }
+      return createdUser;
     } catch (e) {
       throw ErrorHandler.handle(e);
     }

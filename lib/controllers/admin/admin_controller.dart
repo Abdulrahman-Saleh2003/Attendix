@@ -149,6 +149,7 @@ class AdminController extends Notifier<AdminState> {
 
       // 4. تحديث البيانات الفعلية من السيرفر في الخلفية
       await fetchJoinRequests();
+      await fetchEmployees();
       await fetchDashboardStats();
 
       return true;
@@ -168,6 +169,48 @@ class AdminController extends Notifier<AdminState> {
       final list = await _repo.getEmployees();
       state = state.copyWith(employees: list);
     } catch (_) {}
+  }
+
+  // 4.1 تفعيل / إيقاف حساب الموظف فعلياً عبر السيرفر
+  Future<bool> updateEmployeeStatus({
+    required String employeeId,
+    required String accountStatus,
+    String? notes,
+  }) async {
+    final originalEmployees = state.employees;
+    final updatedEmployees = state.employees.map((e) {
+      if (e.id == employeeId) {
+        return e.copyWith(
+          accountStatus: accountStatus,
+          isUserActive: accountStatus == 'ACTIVE',
+        );
+      }
+      return e;
+    }).toList();
+
+    state = state.copyWith(
+      employees: updatedEmployees,
+      clearError: true,
+      clearSuccess: true,
+    );
+
+    try {
+      final msg = await _repo.updateEmployeeStatus(
+        employeeId: employeeId,
+        accountStatus: accountStatus,
+        notes: notes,
+      );
+      state = state.copyWith(successMessage: msg);
+      await fetchEmployees();
+      await fetchDashboardStats();
+      return true;
+    } catch (e) {
+      state = state.copyWith(
+        employees: originalEmployees,
+        errorMessage: e.toString(),
+      );
+      return false;
+    }
   }
 
   // 5. جلب قائمة أجهزة الموظفين وحالات الاعتماد
@@ -366,18 +409,29 @@ class AdminController extends Notifier<AdminState> {
     }
   }
 
-  // 10. حفظ موقع العمل
+  // 10. جلب وحفظ موقع العمل
+  Future<Map<String, dynamic>?> fetchWorksiteLocation() async {
+    return await _repo.fetchWorksiteLocation();
+  }
+
   Future<bool> saveWorksiteLocation({
     required String name,
     required double lat,
     required double lng,
     required double radius,
   }) async {
-    return await _repo.saveWorksiteLocation(
-      name: name,
-      lat: lat,
-      lng: lng,
-      radius: radius,
-    );
+    state = state.copyWith(clearError: true, clearSuccess: true);
+    try {
+      final ok = await _repo.saveWorksiteLocation(
+        name: name,
+        lat: lat,
+        lng: lng,
+        radius: radius,
+      );
+      return ok;
+    } catch (e) {
+      state = state.copyWith(errorMessage: e.toString());
+      return false;
+    }
   }
 }

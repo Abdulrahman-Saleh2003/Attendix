@@ -1,18 +1,9 @@
-import 'dart:io';
-import 'package:flutter/foundation.dart';
-
 class ApiEndpoints {
-  // 192.168.1.100
-  static const String urlBase = "http://192.168.1.100:8000";
+  // الرابط السحابي الرسمي المعتمد على Render
+  static const String urlBase = "https://attendixbackend.onrender.com";
 
   // الرابط الأساسي للسيرفر
   static String get baseUrl {
-    if (kIsWeb) {
-      return urlBase;
-    }
-    if (Platform.isAndroid) {
-      return urlBase;
-    }
     return urlBase;
   }
 
@@ -20,6 +11,7 @@ class ApiEndpoints {
   static const String login = '/api/accounts/login/';
   static const String logout = '/api/accounts/logout/';
   static const String registerAdmin = '/api/accounts/register-admin/';
+  static const String notifyNewAccount = '/api/accounts/notify-new-account/';
   static const String tokenRefresh = '/api/accounts/token/refresh/';
   static const String profile = '/api/accounts/profile/';
   static const String changePassword = '/api/accounts/change-password/';
@@ -56,6 +48,7 @@ class ApiEndpoints {
   // مسارات الحضور والانصراف والطلبات
   static const String recordAttendance = '/api/attendance/record/';
   static const String myAttendanceHistory = '/api/attendance/my-history/';
+  static const String myAttendanceSummary = '/api/attendance/my-summary/';
   static const String adminAttendanceRecords = '/api/attendance/admin/records/';
   static String adminDecideAttendanceRecord(String id) => '/api/attendance/admin/records/$id/decide/';
   static const String adminDashboardStats = '/api/attendance/admin/dashboard-stats/';

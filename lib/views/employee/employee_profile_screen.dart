@@ -5,6 +5,7 @@ import '../../controllers/admin/admin_provider.dart';
 import '../../controllers/auth/auth_provider.dart';
 import '../../controllers/super_admin/super_admin_provider.dart';
 import '../../controllers/super_admin/super_admin_state.dart';
+import '../../core/constants/api_endpoints.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/providers/core_providers.dart';
 import '../../core/services/pdf_export_service.dart';
@@ -22,6 +23,7 @@ class EmployeeProfileScreen extends ConsumerStatefulWidget {
 
 class _EmployeeProfileScreenState extends ConsumerState<EmployeeProfileScreen> {
   bool _isRefreshing = false;
+  Map<String, dynamic>? _employeeSummary;
 
   @override
   void initState() {
@@ -48,6 +50,16 @@ class _EmployeeProfileScreenState extends ConsumerState<EmployeeProfileScreen> {
         await ref.read(adminProvider.notifier).fetchEmployees();
         if (!mounted) return;
         await ref.read(adminProvider.notifier).fetchDashboardStats();
+        if (!mounted) return;
+        await ref.read(adminProvider.notifier).fetchWorksiteLocation();
+      } else {
+        await ref.read(adminProvider.notifier).fetchWorksiteLocation();
+        try {
+          final resp = await ref.read(apiClientProvider).get(ApiEndpoints.myAttendanceSummary);
+          if (mounted && resp.data is Map) {
+            _employeeSummary = Map<String, dynamic>.from(resp.data as Map);
+          }
+        } catch (_) {}
       }
     } catch (_) {
       // تجاهل الأخطاء العابرة أثناء التحديث في الخلفية
@@ -958,7 +970,7 @@ class _EmployeeProfileScreenState extends ConsumerState<EmployeeProfileScreen> {
                 child: _buildMetricItem(
                   context,
                   title: 'الحاضرون اليوم',
-                  value: '$totalCount',
+                  value: '${adminState.stats?.presentToday ?? 0}',
                   icon: Icons.check_circle_rounded,
                   color: AppColors.checkinEmerald,
                 ),
@@ -1034,6 +1046,14 @@ class _EmployeeProfileScreenState extends ConsumerState<EmployeeProfileScreen> {
 
   // 5. ملخص الحضور والنشاط السريع
   Widget _buildActivitySummaryCard(BuildContext context, UserModel? user) {
+    final periodStats = _employeeSummary?['period_stats'] as Map<String, dynamic>?;
+    final presentDays = (periodStats?['present_days'] as num?)?.toInt() ?? 0;
+    final lateDays = (periodStats?['late_days'] as num?)?.toInt() ?? 0;
+    final absentDays = (periodStats?['absent_days'] as num?)?.toInt() ?? 0;
+    final totalRecorded = presentDays + lateDays + absentDays;
+    final commitmentRate = totalRecorded > 0 ? (((presentDays + lateDays) / totalRecorded) * 100).round() : 100;
+    final workedHours = (periodStats?['worked_hours'] as num?)?.toString() ?? '0';
+
     return Container(
       width: double.infinity,
       padding: EdgeInsets.all(context.w(18)),
@@ -1094,7 +1114,7 @@ class _EmployeeProfileScreenState extends ConsumerState<EmployeeProfileScreen> {
                 child: _buildMetricItem(
                   context,
                   title: 'أيام الحضور',
-                  value: '22 يوم',
+                  value: '${presentDays + lateDays} يوم',
                   icon: Icons.calendar_month_rounded,
                   color: AppColors.checkinEmerald,
                 ),
@@ -1104,7 +1124,7 @@ class _EmployeeProfileScreenState extends ConsumerState<EmployeeProfileScreen> {
                 child: _buildMetricItem(
                   context,
                   title: 'نسبة الالتزام',
-                  value: '98%',
+                  value: '$commitmentRate%',
                   icon: Icons.speed_rounded,
                   color: AppColors.brandNavy,
                 ),
@@ -1114,7 +1134,7 @@ class _EmployeeProfileScreenState extends ConsumerState<EmployeeProfileScreen> {
                 child: _buildMetricItem(
                   context,
                   title: 'ساعات العمل',
-                  value: '176 س',
+                  value: '$workedHours س',
                   icon: Icons.access_time_filled_rounded,
                   color: AppColors.secondary,
                 ),

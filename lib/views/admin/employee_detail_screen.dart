@@ -20,6 +20,7 @@ class EmployeeDetailScreen extends ConsumerStatefulWidget {
 
 class _EmployeeDetailScreenState extends ConsumerState<EmployeeDetailScreen> {
   late String _currentStatus;
+  bool _isUpdatingStatus = false;
 
   @override
   void initState() {
@@ -27,16 +28,48 @@ class _EmployeeDetailScreenState extends ConsumerState<EmployeeDetailScreen> {
     _currentStatus = widget.employee?.accountStatus ?? 'ACTIVE';
   }
 
-  void _toggleEmployeeStatus() {
+  Future<void> _toggleEmployeeStatus() async {
+    final emp = widget.employee;
+    if (emp == null || _isUpdatingStatus) return;
+
+    final nextStatus = (_currentStatus == 'ACTIVE') ? 'SUSPENDED' : 'ACTIVE';
+    final previousStatus = _currentStatus;
+
     setState(() {
-      _currentStatus = (_currentStatus == 'ACTIVE') ? 'SUSPENDED' : 'ACTIVE';
+      _isUpdatingStatus = true;
+      _currentStatus = nextStatus;
     });
+
+    final ok = await ref.read(adminProvider.notifier).updateEmployeeStatus(
+          employeeId: emp.id,
+          accountStatus: nextStatus,
+        );
+
+    if (!mounted) return;
+
+    if (!ok) {
+      setState(() {
+        _isUpdatingStatus = false;
+        _currentStatus = previousStatus;
+      });
+      final adminState = ref.read(adminProvider);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(adminState.errorMessage ?? 'تعذر تحديث حالة الموظف على السيرفر'),
+          backgroundColor: AppColors.checkoutRose,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+
+    setState(() => _isUpdatingStatus = false);
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(_currentStatus == 'ACTIVE'
-            ? 'تم تفعيل حساب الموظف بنجاح ✅'
-            : 'تم تعليق حساب الموظف مؤقتاً ⚠️'),
+            ? 'تم تفعيل حساب الموظف بنجاح على السيرفر ✅'
+            : 'تم تعليق حساب الموظف مؤقتاً على السيرفر ⚠️'),
         backgroundColor: _currentStatus == 'ACTIVE' ? AppColors.checkinEmerald : AppColors.checkoutRose,
         behavior: SnackBarBehavior.floating,
       ),
@@ -222,6 +255,11 @@ class _EmployeeDetailScreenState extends ConsumerState<EmployeeDetailScreen> {
   }
 
   Widget _buildAttendanceStats(BuildContext context) {
+    final summary = widget.employee?.attendanceSummary;
+    final commitment = summary?['commitment_rate']?.toString() ?? '100';
+    final presentDays = summary?['present_days']?.toString() ?? '0';
+    final lateDays = summary?['late_days']?.toString() ?? '0';
+
     return Container(
       padding: EdgeInsets.all(context.w(18)),
       decoration: BoxDecoration(
@@ -247,7 +285,7 @@ class _EmployeeDetailScreenState extends ConsumerState<EmployeeDetailScreen> {
                 child: _buildMetricTile(
                   context,
                   title: 'نسبة الحضور',
-                  value: '96%',
+                  value: '$commitment%',
                   color: AppColors.checkinEmerald,
                   icon: Icons.check_circle_rounded,
                 ),
@@ -257,7 +295,7 @@ class _EmployeeDetailScreenState extends ConsumerState<EmployeeDetailScreen> {
                 child: _buildMetricTile(
                   context,
                   title: 'أيام الحضور',
-                  value: '21 يوم',
+                  value: '$presentDays يوم',
                   color: AppColors.brandNavy,
                   icon: Icons.calendar_today_rounded,
                 ),
@@ -267,7 +305,7 @@ class _EmployeeDetailScreenState extends ConsumerState<EmployeeDetailScreen> {
                 child: _buildMetricTile(
                   context,
                   title: 'التأخيرات',
-                  value: '1 مرة',
+                  value: '$lateDays مرة',
                   color: AppColors.amberWarning,
                   icon: Icons.alarm_rounded,
                 ),
@@ -316,6 +354,14 @@ class _EmployeeDetailScreenState extends ConsumerState<EmployeeDetailScreen> {
   }
 
   Widget _buildJobDetailsCard(BuildContext context, String code, String job, String org) {
+    final emp = widget.employee;
+    final dept = (emp?.departmentName != null && emp!.departmentName!.isNotEmpty)
+        ? emp.departmentName!
+        : 'عام / غير محدد';
+    final worksite = (emp?.worksiteName != null && emp!.worksiteName!.isNotEmpty)
+        ? emp.worksiteName!
+        : 'المقر الرئيسي المعتمد';
+
     return Container(
       padding: EdgeInsets.all(context.w(18)),
       decoration: BoxDecoration(
@@ -335,17 +381,31 @@ class _EmployeeDetailScreenState extends ConsumerState<EmployeeDetailScreen> {
           context.gapH(10),
           _buildRow('المنشأة التابع لها', org),
           context.gapH(10),
-          _buildRow('القسم / الإدارة', 'تقنية المعلومات والبرمجيات'),
+          _buildRow('القسم / الإدارة', dept),
           context.gapH(10),
-          _buildRow('موقع العمل المعتمد', 'المقر الرئيسي (نطاق 100م)'),
+          _buildRow('موقع العمل المعتمد', worksite),
           context.gapH(10),
-          _buildRow('الوردية ومواعيد العمل', 'الوردية الصباحية (08:00 ص - 04:00 م)'),
+          _buildRow('الدوام المعتمد', 'الدوام الرسمي الموحد للمنشأة'),
         ],
       ),
     );
   }
 
   Widget _buildDeviceCard(BuildContext context) {
+    final devices = widget.employee?.devices ?? [];
+    final activeDev = devices.where((d) => d.isApproved).firstOrNull;
+    final latestDev = activeDev ?? devices.firstOrNull;
+
+    final statusText = latestDev != null ? latestDev.statusDisplay : 'لم يتم ربط جهاز بعد';
+    final modelText = latestDev != null
+        ? '${latestDev.manufacturer} ${latestDev.model} (${latestDev.osVersion})'.trim()
+        : 'غير مسجل';
+    final idText = latestDev != null && latestDev.installationId.isNotEmpty
+        ? (latestDev.installationId.length > 16
+            ? '${latestDev.installationId.substring(0, 16)}...'
+            : latestDev.installationId)
+        : '—';
+
     return Container(
       padding: EdgeInsets.all(context.w(18)),
       decoration: BoxDecoration(
@@ -367,11 +427,11 @@ class _EmployeeDetailScreenState extends ConsumerState<EmployeeDetailScreen> {
             ],
           ),
           context.gapH(12),
-          _buildRow('حالة الهاتف المعتمد', 'موثق ومرتبط بالبصمة البيومترية'),
+          _buildRow('حالة الهاتف المعتمد', statusText),
           context.gapH(10),
-          _buildRow('طراز الهاتف المسجل', 'Samsung Galaxy / Android 14'),
+          _buildRow('طراز الهاتف المسجل', modelText),
           context.gapH(10),
-          _buildRow('معرف الجهاز المعتمد', 'DEV-8B92-X4', isCopyable: true),
+          _buildRow('معرف الجهاز المعتمد', idText, isCopyable: latestDev != null),
         ],
       ),
     );
@@ -393,6 +453,7 @@ class _EmployeeDetailScreenState extends ConsumerState<EmployeeDetailScreen> {
           text: isActive ? 'تعليق حساب الموظف مؤقتاً' : 'تفعيل وتنشيط حساب الموظف',
           icon: isActive ? Icons.block_rounded : Icons.check_circle_outline_rounded,
           backgroundColor: isActive ? AppColors.checkoutRose : AppColors.checkinEmerald,
+          isLoading: _isUpdatingStatus,
           onPressed: _toggleEmployeeStatus,
         ),
         context.gapH(12),

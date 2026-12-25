@@ -41,8 +41,8 @@ class AuthMiddleware {
       return AppRoutes.login;
     }
 
-    // 3. إذا كان التوكن غير شغال أو منتهي الصلاحية
-    if (storage.isTokenExpired) {
+    // 3. إذا كان التوكن منتهي الصلاحية بالكامل (الوصول والتجديد معاً)
+    if (!storage.isAuthenticated) {
       // تنظيف الجلسة المنتهية لضمان الأمان
       storage.clearAuth();
       return AppRoutes.login;
@@ -88,7 +88,11 @@ class AuthMiddleware {
     // 3. التحقق من حالة الموظف واختيار المنشأة وحالة الاعتماد
     if (user.isEmployee) {
       if (user.organizationId == null) {
-        if (targetRoute != AppRoutes.chooseOrganization) {
+        if (user.hasPendingJoinRequest) {
+          if (targetRoute != AppRoutes.joinStatus) {
+            return AppRoutes.joinStatus;
+          }
+        } else if (targetRoute != AppRoutes.chooseOrganization) {
           return AppRoutes.chooseOrganization;
         }
       } else if (user.isPending || user.isRejected) {
@@ -137,6 +141,9 @@ class AuthMiddleware {
     // للموظف: التحقق من المنشأة وحالة اعتماد الأدمن
     if (user.isEmployee) {
       if (user.organizationId == null) {
+        if (user.hasPendingJoinRequest) {
+          return AppRoutes.joinStatus;
+        }
         return AppRoutes.chooseOrganization;
       }
       if (user.isPending || user.isRejected) {

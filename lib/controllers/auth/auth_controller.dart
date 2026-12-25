@@ -118,8 +118,8 @@ class AuthController extends Notifier<AuthState> {
 
       state = state.copyWith(
         isLoading: false,
-        isAuthenticated: true,
-        user: user,
+        isAuthenticated: user.isActive,
+        user: user.isActive ? user : null,
       );
       return user;
     } catch (e) {

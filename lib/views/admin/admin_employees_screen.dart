@@ -203,12 +203,25 @@ class _AdminEmployeesScreenState extends ConsumerState<AdminEmployeesScreen> {
     final adminState = ref.watch(adminProvider);
     final allEmployees = adminState.employees;
 
+    final dynamicDepartments = <String>{'الكل'};
+    for (final emp in allEmployees) {
+      if (emp.departmentName != null && emp.departmentName!.trim().isNotEmpty) {
+        dynamicDepartments.add(emp.departmentName!.trim());
+      }
+    }
+    final deptOptions = dynamicDepartments.length > 1 ? dynamicDepartments.toList() : _departments;
+
     final filtered = allEmployees.where((emp) {
       final q = _searchQuery.toLowerCase();
       final matchQuery = emp.fullName.toLowerCase().contains(q) ||
           emp.email.toLowerCase().contains(q) ||
+          (emp.employeeCode?.toLowerCase().contains(q) ?? false) ||
           (emp.phone != null && emp.phone!.contains(q));
-      return matchQuery;
+
+      final matchDept = _selectedDepartment == 'الكل' ||
+          (emp.departmentName != null && emp.departmentName == _selectedDepartment);
+
+      return matchQuery && matchDept;
     }).toList();
 
     return Scaffold(
@@ -253,10 +266,10 @@ class _AdminEmployeesScreenState extends ConsumerState<AdminEmployeesScreen> {
                     height: 36,
                     child: ListView.separated(
                       scrollDirection: Axis.horizontal,
-                      itemCount: _departments.length,
+                      itemCount: deptOptions.length,
                       separatorBuilder: (_, _) => context.gapW(8),
                       itemBuilder: (context, index) {
-                        final dept = _departments[index];
+                        final dept = deptOptions[index];
                         final isSelected = _selectedDepartment == dept;
                         return ChoiceChip(
                           label: Text(dept),
